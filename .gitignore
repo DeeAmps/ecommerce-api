@@ -1,0 +1,69 @@
+# ===================
+# Go E-Commerce .gitignore
+# ===================
+
+# Binaries
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary and coverage
+*.test
+coverage.out
+coverage.html
+
+# Dependency directories
+vendor/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Build
+dist/
+build/
+tmp/
+
+# Uploads (local storage)
+uploads/*
+!uploads/.gitkeep
+
+# Generated files
+docs/swagger/*
+!docs/swagger/.gitkeep
+
+# Air (hot reload)
+.air.toml
+tmp/
+
+# Kubernetes secrets
+deployments/secrets/
+
+# Local development
+*.local
+*.local.*
+
