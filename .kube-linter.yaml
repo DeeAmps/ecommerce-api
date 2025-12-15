@@ -1,0 +1,23 @@
+# ==================================
+# KubeLinter Configuration
+# Chapter 28: CI/CD with GitHub Actions
+# ==================================
+# Configuration for Kubernetes manifest linting
+
+checks:
+  # Enable additional checks
+  addAllBuiltIn: true
+  
+  # Exclude specific checks if needed
+  exclude:
+    # Allow hostPath volumes for development
+    # - "no-read-only-root-fs"
+    
+# Custom check configurations
+customChecks: []
+
+# Ignore specific paths
+ignorePaths:
+  - "**/test/**"
+  - "**/examples/**"
+

@@ -1,0 +1,317 @@
+# ==================================
+# Continuous Deployment Workflow
+# Chapter 28: CI/CD with GitHub Actions
+# ==================================
+# Deploys to Kubernetes after successful CI
+
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    branches: [main]
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # ==================================
+  # Deploy to Staging
+  # ==================================
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    if: |
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')
+    environment:
+      name: staging
+      url: https://staging-api.ecommerce.example.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Set image tag
+        id: vars
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_run" ]; then
+            echo "IMAGE_TAG=${{ github.event.workflow_run.head_sha }}" >> $GITHUB_OUTPUT
+          else
+            echo "IMAGE_TAG=${{ github.sha }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Update Kustomize images
+        run: |
+          cd deployments/kubernetes/overlays/development
+          kustomize edit set image \
+            go-ecommerce-api=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.IMAGE_TAG }} \
+            go-ecommerce-product=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-product:${{ steps.vars.outputs.IMAGE_TAG }} \
+            go-ecommerce-order=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-order:${{ steps.vars.outputs.IMAGE_TAG }} \
+            go-ecommerce-payment=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-payment:${{ steps.vars.outputs.IMAGE_TAG }} \
+            go-ecommerce-notification=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-notification:${{ steps.vars.outputs.IMAGE_TAG }}
+
+      - name: Deploy to staging
+        run: |
+          kubectl apply -k deployments/kubernetes/overlays/development
+          
+          # Wait for rollout
+          kubectl rollout status deployment/dev-api -n ecommerce-dev --timeout=300s
+          kubectl rollout status deployment/dev-product-service -n ecommerce-dev --timeout=300s
+          kubectl rollout status deployment/dev-order-service -n ecommerce-dev --timeout=300s
+
+      - name: Verify deployment
+        run: |
+          kubectl get pods -n ecommerce-dev
+          kubectl get services -n ecommerce-dev
+
+      - name: Run smoke tests
+        run: |
+          # Wait for service to be ready
+          sleep 30
+          
+          # Get the staging URL
+          STAGING_URL=$(kubectl get ingress -n ecommerce-dev -o jsonpath='{.items[0].spec.rules[0].host}')
+          
+          # Health check
+          curl -sf "https://${STAGING_URL}/api/v1/health" || exit 1
+          
+          echo "Smoke tests passed!"
+
+      - name: Notify on failure
+        if: failure()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "🚨 Staging deployment failed!",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Staging Deployment Failed*\nCommit: ${{ github.sha }}\nWorkflow: ${{ github.workflow }}"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
+
+  # ==================================
+  # Deploy to Production
+  # ==================================
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: |
+      github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    environment:
+      name: production
+      url: https://api.ecommerce.example.com
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG_PRODUCTION }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Backup current deployment
+        run: |
+          kubectl get deployment -n ecommerce -o yaml > deployment-backup.yaml
+          
+      - name: Upload backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-backup-${{ github.sha }}
+          path: deployment-backup.yaml
+          retention-days: 30
+
+      - name: Update Kustomize images
+        run: |
+          cd deployments/kubernetes/overlays/production
+          kustomize edit set image \
+            go-ecommerce-api=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            go-ecommerce-product=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-product:${{ github.sha }} \
+            go-ecommerce-order=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-order:${{ github.sha }} \
+            go-ecommerce-payment=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-payment:${{ github.sha }} \
+            go-ecommerce-notification=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-notification:${{ github.sha }}
+
+      - name: Deploy to production
+        run: |
+          kubectl apply -k deployments/kubernetes/overlays/production
+          
+          # Wait for rollout with extended timeout
+          kubectl rollout status deployment/api -n ecommerce --timeout=600s
+          kubectl rollout status deployment/product-service -n ecommerce --timeout=300s
+          kubectl rollout status deployment/order-service -n ecommerce --timeout=300s
+          kubectl rollout status deployment/payment-service -n ecommerce --timeout=300s
+          kubectl rollout status deployment/notification-service -n ecommerce --timeout=300s
+
+      - name: Verify deployment
+        run: |
+          kubectl get pods -n ecommerce
+          kubectl get services -n ecommerce
+          kubectl get hpa -n ecommerce
+
+      - name: Run production health checks
+        run: |
+          sleep 30
+          
+          # Health check
+          curl -sf "https://api.ecommerce.example.com/api/v1/health" || exit 1
+          
+          echo "Production deployment verified!"
+
+      - name: Notify success
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "✅ Production deployment successful!",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Production Deployment Successful*\nVersion: ${{ github.sha }}\nDeployed by: ${{ github.actor }}"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
+
+      - name: Rollback on failure
+        if: failure()
+        run: |
+          echo "Deployment failed, initiating rollback..."
+          kubectl rollout undo deployment/api -n ecommerce
+          kubectl rollout undo deployment/product-service -n ecommerce
+          kubectl rollout undo deployment/order-service -n ecommerce
+          kubectl rollout undo deployment/payment-service -n ecommerce
+          kubectl rollout undo deployment/notification-service -n ecommerce
+          
+          # Wait for rollback
+          kubectl rollout status deployment/api -n ecommerce --timeout=300s
+
+      - name: Notify failure
+        if: failure()
+        uses: slackapi/slack-github-action@v1.24.0
+        with:
+          payload: |
+            {
+              "text": "🚨 Production deployment FAILED and rolled back!",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Production Deployment Failed*\nCommit: ${{ github.sha }}\nRollback initiated automatically."
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK_TYPE: INCOMING_WEBHOOK
+
+  # ==================================
+  # Database Migration Job
+  # ==================================
+  migrate-database:
+    name: Run Database Migrations
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: github.event_name == 'workflow_dispatch'
+    environment:
+      name: ${{ github.event.inputs.environment }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'v1.28.0'
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p ~/.kube
+          if [ "${{ github.event.inputs.environment }}" == "production" ]; then
+            echo "${{ secrets.KUBE_CONFIG_PRODUCTION }}" | base64 -d > ~/.kube/config
+          else
+            echo "${{ secrets.KUBE_CONFIG_STAGING }}" | base64 -d > ~/.kube/config
+          fi
+          chmod 600 ~/.kube/config
+
+      - name: Run migrations
+        run: |
+          NAMESPACE="ecommerce"
+          if [ "${{ github.event.inputs.environment }}" == "staging" ]; then
+            NAMESPACE="ecommerce-dev"
+          fi
+          
+          # Create a job to run migrations
+          kubectl apply -f - <<EOF
+          apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: db-migrate-${{ github.sha }}
+            namespace: ${NAMESPACE}
+          spec:
+            ttlSecondsAfterFinished: 300
+            template:
+              spec:
+                restartPolicy: Never
+                containers:
+                  - name: migrate
+                    image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+                    command: ["/app/api", "migrate", "up"]
+                    envFrom:
+                      - configMapRef:
+                          name: app-config
+                      - secretRef:
+                          name: app-secrets
+          EOF
+          
+          # Wait for migration job
+          kubectl wait --for=condition=complete job/db-migrate-${{ github.sha }} -n ${NAMESPACE} --timeout=120s
+          
+          # Get migration logs
+          kubectl logs job/db-migrate-${{ github.sha }} -n ${NAMESPACE}
+

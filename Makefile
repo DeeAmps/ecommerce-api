@@ -1,6 +1,6 @@
 # ==================================
 # Go E-Commerce Makefile
-# Chapter 27: Kubernetes Deployment
+# Chapter 28: CI/CD with GitHub Actions
 # ==================================
 # Comprehensive commands for development, testing, and deployment
 

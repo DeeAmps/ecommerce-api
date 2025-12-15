@@ -1,0 +1,40 @@
+# ==================================
+# Code Owners
+# Chapter 28: CI/CD with GitHub Actions
+# ==================================
+# Defines who is responsible for code review
+
+# Default owners for everything
+* @go-ecommerce/maintainers
+
+# Infrastructure and DevOps
+/.github/ @go-ecommerce/devops
+/deployments/ @go-ecommerce/devops
+/docker/ @go-ecommerce/devops
+Dockerfile* @go-ecommerce/devops
+docker-compose* @go-ecommerce/devops
+Makefile @go-ecommerce/devops
+
+# Core application
+/cmd/ @go-ecommerce/backend
+/internal/ @go-ecommerce/backend
+
+# Microservices
+/services/product/ @go-ecommerce/product-team
+/services/order/ @go-ecommerce/order-team
+/services/payment/ @go-ecommerce/payment-team @go-ecommerce/security
+/services/notification/ @go-ecommerce/notification-team
+
+# Security-sensitive areas
+/internal/security/ @go-ecommerce/security
+/internal/middleware/auth.go @go-ecommerce/security
+**/secrets* @go-ecommerce/security
+
+# Documentation
+/docs/ @go-ecommerce/docs-team
+*.md @go-ecommerce/docs-team
+
+# Database and migrations
+/migrations/ @go-ecommerce/backend @go-ecommerce/dba
+/internal/database/ @go-ecommerce/backend @go-ecommerce/dba
+

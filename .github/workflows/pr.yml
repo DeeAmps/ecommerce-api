@@ -1,0 +1,375 @@
+# ==================================
+# Pull Request Workflow
+# Chapter 28: CI/CD with GitHub Actions
+# ==================================
+# Runs checks and provides feedback on PRs
+
+name: PR Checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+env:
+  GO_VERSION: '1.21'
+
+# Cancel in-progress runs for the same PR
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # ==================================
+  # PR Metadata
+  # ==================================
+  metadata:
+    name: PR Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      is_draft: ${{ steps.check.outputs.is_draft }}
+      has_breaking_changes: ${{ steps.check.outputs.has_breaking }}
+    steps:
+      - name: Check PR status
+        id: check
+        run: |
+          echo "is_draft=${{ github.event.pull_request.draft }}" >> $GITHUB_OUTPUT
+          
+          # Check for breaking change indicator in title or body
+          TITLE="${{ github.event.pull_request.title }}"
+          BODY="${{ github.event.pull_request.body }}"
+          
+          if [[ "$TITLE" == *"BREAKING"* ]] || [[ "$BODY" == *"BREAKING CHANGE"* ]]; then
+            echo "has_breaking=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_breaking=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Label breaking changes
+        if: steps.check.outputs.has_breaking == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              labels: ['breaking-change']
+            })
+
+  # ==================================
+  # Code Quality Checks
+  # ==================================
+  quality:
+    name: Code Quality
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Check formatting
+        run: |
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "The following files are not properly formatted:"
+            gofmt -l .
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run staticcheck
+        uses: dominikh/staticcheck-action@v1.3.0
+        with:
+          version: "2023.1.6"
+          install-go: false
+
+      - name: Check for common mistakes
+        run: |
+          # Check for fmt.Println in non-test files
+          if grep -r "fmt.Println" --include="*.go" --exclude="*_test.go" .; then
+            echo "Warning: fmt.Println found in non-test files"
+          fi
+          
+          # Check for TODO/FIXME comments
+          TODO_COUNT=$(grep -r "TODO\|FIXME" --include="*.go" . | wc -l || true)
+          echo "Found ${TODO_COUNT} TODO/FIXME comments"
+
+  # ==================================
+  # Test Coverage Comparison
+  # ==================================
+  coverage:
+    name: Coverage Check
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ecommerce_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Run tests with coverage
+        run: |
+          go test -coverprofile=coverage.out -covermode=atomic ./...
+        env:
+          DB_HOST: localhost
+          DB_PORT: 5432
+          DB_USER: postgres
+          DB_PASSWORD: postgres
+          DB_NAME: ecommerce_test
+          DB_SSL_MODE: disable
+          REDIS_URL: redis://localhost:6379
+          JWT_SECRET: test-secret
+
+      - name: Analyze coverage
+        id: coverage
+        run: |
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          echo "coverage=${COVERAGE}" >> $GITHUB_OUTPUT
+          echo "Total coverage: ${COVERAGE}%"
+
+      - name: Comment coverage on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const coverage = '${{ steps.coverage.outputs.coverage }}';
+            const emoji = parseFloat(coverage) >= 70 ? '✅' : parseFloat(coverage) >= 50 ? '⚠️' : '❌';
+            
+            const body = `## ${emoji} Test Coverage Report
+            
+            | Metric | Value |
+            |--------|-------|
+            | Coverage | ${coverage}% |
+            
+            ${parseFloat(coverage) < 60 ? '⚠️ Coverage is below 60%. Please add more tests.' : 'Coverage looks good!'}
+            `;
+            
+            // Find existing comment
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            
+            const botComment = comments.find(c => c.body.includes('Test Coverage Report'));
+            
+            if (botComment) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: botComment.id,
+                body: body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: body
+              });
+            }
+
+  # ==================================
+  # Dependency Review
+  # ==================================
+  dependency-review:
+    name: Dependency Review
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Dependency Review
+        uses: actions/dependency-review-action@v3
+        with:
+          fail-on-severity: high
+          allow-licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC
+
+  # ==================================
+  # Commit Message Check
+  # ==================================
+  commit-lint:
+    name: Commit Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check commit messages
+        run: |
+          # Get all commits in PR
+          COMMITS=$(git log --format='%s' origin/${{ github.base_ref }}..HEAD)
+          
+          # Check each commit follows conventional commits
+          while IFS= read -r commit; do
+            if [[ ! "$commit" =~ ^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert)(\(.+\))?: ]]; then
+              echo "❌ Invalid commit message: $commit"
+              echo ""
+              echo "Commit messages should follow Conventional Commits:"
+              echo "  feat: add new feature"
+              echo "  fix: bug fix"
+              echo "  docs: documentation changes"
+              echo "  refactor: code refactoring"
+              echo "  test: add/update tests"
+              echo "  chore: maintenance tasks"
+              exit 1
+            fi
+          done <<< "$COMMITS"
+          
+          echo "✅ All commit messages follow conventional commits format"
+
+  # ==================================
+  # Size Check
+  # ==================================
+  size-check:
+    name: PR Size Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check PR size
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+            });
+            
+            const additions = files.reduce((sum, f) => sum + f.additions, 0);
+            const deletions = files.reduce((sum, f) => sum + f.deletions, 0);
+            const changes = additions + deletions;
+            
+            let size = 'small';
+            let label = 'size/S';
+            
+            if (changes > 1000) {
+              size = 'xlarge';
+              label = 'size/XL';
+            } else if (changes > 500) {
+              size = 'large';
+              label = 'size/L';
+            } else if (changes > 100) {
+              size = 'medium';
+              label = 'size/M';
+            }
+            
+            // Remove existing size labels
+            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            
+            for (const existingLabel of labels) {
+              if (existingLabel.name.startsWith('size/')) {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: context.issue.number,
+                  name: existingLabel.name,
+                });
+              }
+            }
+            
+            // Add new size label
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              labels: [label]
+            });
+            
+            console.log(`PR has ${changes} changes (${additions}+ ${deletions}-), labeled as ${label}`);
+            
+            if (size === 'xlarge') {
+              core.warning('This PR is very large. Consider breaking it into smaller PRs.');
+            }
+
+  # ==================================
+  # Auto-assign Reviewers
+  # ==================================
+  assign-reviewers:
+    name: Auto-assign Reviewers
+    runs-on: ubuntu-latest
+    if: github.event.action == 'opened' || github.event.action == 'ready_for_review'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Assign reviewers based on files changed
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: context.issue.number,
+            });
+            
+            const reviewers = new Set();
+            
+            for (const file of files) {
+              // Add reviewers based on file paths
+              if (file.filename.startsWith('services/payment/')) {
+                // Payment team
+                // reviewers.add('payment-team-lead');
+              }
+              if (file.filename.startsWith('deployments/') || file.filename.includes('Dockerfile')) {
+                // DevOps team
+                // reviewers.add('devops-team-lead');
+              }
+              if (file.filename.startsWith('internal/security/')) {
+                // Security team
+                // reviewers.add('security-team-lead');
+              }
+            }
+            
+            if (reviewers.size > 0) {
+              await github.rest.pulls.requestReviewers({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: context.issue.number,
+                reviewers: Array.from(reviewers)
+              });
+            }
+
