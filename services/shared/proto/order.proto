@@ -1,0 +1,206 @@
+// Protocol Buffer definitions for Order Service
+//
+// Chapter 21: Service Decomposition
+// ==================================
+// gRPC service definitions
+
+syntax = "proto3";
+
+package order;
+
+option go_package = "github.com/yourusername/go-ecommerce/services/shared/pb";
+
+import "google/protobuf/timestamp.proto";
+
+// OrderService provides order-related operations
+service OrderService {
+  // CreateOrder creates a new order
+  rpc CreateOrder(CreateOrderRequest) returns (CreateOrderResponse);
+  
+  // GetOrder retrieves an order by ID
+  rpc GetOrder(GetOrderRequest) returns (GetOrderResponse);
+  
+  // GetOrderByNumber retrieves an order by order number
+  rpc GetOrderByNumber(GetOrderByNumberRequest) returns (GetOrderResponse);
+  
+  // ListOrders retrieves orders with pagination
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  
+  // ListUserOrders retrieves orders for a specific user
+  rpc ListUserOrders(ListUserOrdersRequest) returns (ListOrdersResponse);
+  
+  // UpdateOrderStatus updates order status
+  rpc UpdateOrderStatus(UpdateOrderStatusRequest) returns (UpdateOrderStatusResponse);
+  
+  // CancelOrder cancels an order
+  rpc CancelOrder(CancelOrderRequest) returns (CancelOrderResponse);
+  
+  // ProcessPayment marks order as paid
+  rpc ProcessPayment(ProcessPaymentRequest) returns (ProcessPaymentResponse);
+  
+  // ShipOrder marks order as shipped
+  rpc ShipOrder(ShipOrderRequest) returns (ShipOrderResponse);
+}
+
+// Order represents an order entity
+message Order {
+  string id = 1;
+  string order_number = 2;
+  string user_id = 3;
+  repeated OrderItem items = 4;
+  Address shipping_address = 5;
+  Address billing_address = 6;
+  string subtotal = 7;
+  string tax = 8;
+  string shipping_cost = 9;
+  string discount = 10;
+  string total = 11;
+  string status = 12;
+  string payment_status = 13;
+  string payment_intent_id = 14;
+  string notes = 15;
+  google.protobuf.Timestamp created_at = 16;
+  google.protobuf.Timestamp updated_at = 17;
+  google.protobuf.Timestamp paid_at = 18;
+  google.protobuf.Timestamp shipped_at = 19;
+  google.protobuf.Timestamp delivered_at = 20;
+}
+
+// OrderItem
+message OrderItem {
+  string product_id = 1;
+  string product_name = 2;
+  string sku = 3;
+  int32 quantity = 4;
+  string unit_price = 5;
+  string total = 6;
+  string image_url = 7;
+}
+
+// Address
+message Address {
+  string first_name = 1;
+  string last_name = 2;
+  string company = 3;
+  string address_line1 = 4;
+  string address_line2 = 5;
+  string city = 6;
+  string state = 7;
+  string postal_code = 8;
+  string country = 9;
+  string phone = 10;
+}
+
+// CreateOrderRequest
+message CreateOrderRequest {
+  string user_id = 1;
+  repeated CreateOrderItem items = 2;
+  Address shipping_address = 3;
+  Address billing_address = 4;
+  string notes = 5;
+}
+
+// CreateOrderItem
+message CreateOrderItem {
+  string product_id = 1;
+  int32 quantity = 2;
+}
+
+// CreateOrderResponse
+message CreateOrderResponse {
+  Order order = 1;
+  string error = 2;
+}
+
+// GetOrderRequest
+message GetOrderRequest {
+  string id = 1;
+}
+
+// GetOrderByNumberRequest
+message GetOrderByNumberRequest {
+  string order_number = 1;
+}
+
+// GetOrderResponse
+message GetOrderResponse {
+  Order order = 1;
+}
+
+// ListOrdersRequest
+message ListOrdersRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  string status = 3;
+  string payment_status = 4;
+  google.protobuf.Timestamp from_date = 5;
+  google.protobuf.Timestamp to_date = 6;
+}
+
+// ListUserOrdersRequest
+message ListUserOrdersRequest {
+  string user_id = 1;
+  int32 page = 2;
+  int32 page_size = 3;
+  string status = 4;
+}
+
+// ListOrdersResponse
+message ListOrdersResponse {
+  repeated Order orders = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+// UpdateOrderStatusRequest
+message UpdateOrderStatusRequest {
+  string order_id = 1;
+  string status = 2;
+}
+
+// UpdateOrderStatusResponse
+message UpdateOrderStatusResponse {
+  Order order = 1;
+  string error = 2;
+}
+
+// CancelOrderRequest
+message CancelOrderRequest {
+  string order_id = 1;
+  string reason = 2;
+}
+
+// CancelOrderResponse
+message CancelOrderResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+// ProcessPaymentRequest
+message ProcessPaymentRequest {
+  string order_id = 1;
+  string payment_intent_id = 2;
+}
+
+// ProcessPaymentResponse
+message ProcessPaymentResponse {
+  bool success = 1;
+  Order order = 2;
+  string error = 3;
+}
+
+// ShipOrderRequest
+message ShipOrderRequest {
+  string order_id = 1;
+  string tracking_number = 2;
+  string carrier = 3;
+}
+
+// ShipOrderResponse
+message ShipOrderResponse {
+  bool success = 1;
+  Order order = 2;
+  string error = 3;
+}
+

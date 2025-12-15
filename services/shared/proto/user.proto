@@ -1,0 +1,150 @@
+// Protocol Buffer definitions for User Service
+//
+// Chapter 21: Service Decomposition
+// ==================================
+// gRPC service definitions
+
+syntax = "proto3";
+
+package user;
+
+option go_package = "github.com/yourusername/go-ecommerce/services/shared/pb";
+
+import "google/protobuf/timestamp.proto";
+
+// UserService provides user-related operations
+service UserService {
+  // GetUser retrieves a user by ID
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  
+  // GetUserByEmail retrieves a user by email
+  rpc GetUserByEmail(GetUserByEmailRequest) returns (GetUserResponse);
+  
+  // CreateUser creates a new user
+  rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
+  
+  // UpdateUser updates an existing user
+  rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse);
+  
+  // DeleteUser deletes a user
+  rpc DeleteUser(DeleteUserRequest) returns (DeleteUserResponse);
+  
+  // ListUsers retrieves users with pagination
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  
+  // ValidateCredentials validates user credentials
+  rpc ValidateCredentials(ValidateCredentialsRequest) returns (ValidateCredentialsResponse);
+  
+  // ChangePassword changes user password
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+}
+
+// User represents a user entity
+message User {
+  string id = 1;
+  string email = 2;
+  string first_name = 3;
+  string last_name = 4;
+  string phone = 5;
+  string role = 6;
+  string status = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+}
+
+// GetUserRequest
+message GetUserRequest {
+  string id = 1;
+}
+
+// GetUserByEmailRequest
+message GetUserByEmailRequest {
+  string email = 1;
+}
+
+// GetUserResponse
+message GetUserResponse {
+  User user = 1;
+}
+
+// CreateUserRequest
+message CreateUserRequest {
+  string email = 1;
+  string password = 2;
+  string first_name = 3;
+  string last_name = 4;
+  string phone = 5;
+}
+
+// CreateUserResponse
+message CreateUserResponse {
+  User user = 1;
+}
+
+// UpdateUserRequest
+message UpdateUserRequest {
+  string id = 1;
+  optional string first_name = 2;
+  optional string last_name = 3;
+  optional string phone = 4;
+  optional string status = 5;
+}
+
+// UpdateUserResponse
+message UpdateUserResponse {
+  User user = 1;
+}
+
+// DeleteUserRequest
+message DeleteUserRequest {
+  string id = 1;
+}
+
+// DeleteUserResponse
+message DeleteUserResponse {
+  bool success = 1;
+}
+
+// ListUsersRequest
+message ListUsersRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+  string status = 3;
+  string role = 4;
+  string search = 5;
+}
+
+// ListUsersResponse
+message ListUsersResponse {
+  repeated User users = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+// ValidateCredentialsRequest
+message ValidateCredentialsRequest {
+  string email = 1;
+  string password = 2;
+}
+
+// ValidateCredentialsResponse
+message ValidateCredentialsResponse {
+  bool valid = 1;
+  User user = 2;
+  string error = 3;
+}
+
+// ChangePasswordRequest
+message ChangePasswordRequest {
+  string user_id = 1;
+  string current_password = 2;
+  string new_password = 3;
+}
+
+// ChangePasswordResponse
+message ChangePasswordResponse {
+  bool success = 1;
+  string error = 2;
+}
+

@@ -1,0 +1,177 @@
+// Protocol Buffer definitions for Payment Service
+//
+// Chapter 21: Service Decomposition
+// ==================================
+// gRPC service definitions
+
+syntax = "proto3";
+
+package payment;
+
+option go_package = "github.com/yourusername/go-ecommerce/services/shared/pb";
+
+import "google/protobuf/timestamp.proto";
+
+// PaymentService provides payment-related operations
+service PaymentService {
+  // CreatePaymentIntent creates a payment intent
+  rpc CreatePaymentIntent(CreatePaymentIntentRequest) returns (CreatePaymentIntentResponse);
+  
+  // ConfirmPayment confirms a payment
+  rpc ConfirmPayment(ConfirmPaymentRequest) returns (ConfirmPaymentResponse);
+  
+  // CapturePayment captures an authorized payment
+  rpc CapturePayment(CapturePaymentRequest) returns (CapturePaymentResponse);
+  
+  // RefundPayment refunds a payment
+  rpc RefundPayment(RefundPaymentRequest) returns (RefundPaymentResponse);
+  
+  // GetPayment retrieves payment details
+  rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse);
+  
+  // ListPayments lists payments for an order
+  rpc ListPayments(ListPaymentsRequest) returns (ListPaymentsResponse);
+  
+  // ProcessWebhook processes payment provider webhooks
+  rpc ProcessWebhook(ProcessWebhookRequest) returns (ProcessWebhookResponse);
+}
+
+// PaymentIntent
+message PaymentIntent {
+  string id = 1;
+  string order_id = 2;
+  string customer_id = 3;
+  string amount = 4;
+  string currency = 5;
+  string status = 6;
+  string payment_method = 7;
+  string provider = 8;
+  string provider_intent_id = 9;
+  string client_secret = 10;
+  map<string, string> metadata = 11;
+  google.protobuf.Timestamp created_at = 12;
+  google.protobuf.Timestamp updated_at = 13;
+}
+
+// Payment
+message Payment {
+  string id = 1;
+  string payment_intent_id = 2;
+  string order_id = 3;
+  string customer_id = 4;
+  string amount = 5;
+  string currency = 6;
+  string status = 7;
+  string payment_method = 8;
+  string provider = 9;
+  string provider_payment_id = 10;
+  google.protobuf.Timestamp processed_at = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+// CreatePaymentIntentRequest
+message CreatePaymentIntentRequest {
+  string order_id = 1;
+  string customer_id = 2;
+  string amount = 3;
+  string currency = 4;
+  string payment_method = 5;
+  map<string, string> metadata = 6;
+}
+
+// CreatePaymentIntentResponse
+message CreatePaymentIntentResponse {
+  PaymentIntent payment_intent = 1;
+  string error = 2;
+}
+
+// ConfirmPaymentRequest
+message ConfirmPaymentRequest {
+  string payment_intent_id = 1;
+  string payment_method_id = 2;
+}
+
+// ConfirmPaymentResponse
+message ConfirmPaymentResponse {
+  PaymentIntent payment_intent = 1;
+  bool requires_action = 2;
+  string action_url = 3;
+  string error = 4;
+}
+
+// CapturePaymentRequest
+message CapturePaymentRequest {
+  string payment_intent_id = 1;
+  optional string amount = 2; // For partial capture
+}
+
+// CapturePaymentResponse
+message CapturePaymentResponse {
+  Payment payment = 1;
+  string error = 2;
+}
+
+// RefundPaymentRequest
+message RefundPaymentRequest {
+  string payment_id = 1;
+  optional string amount = 2; // For partial refund
+  string reason = 3;
+}
+
+// RefundPaymentResponse
+message RefundPaymentResponse {
+  Refund refund = 1;
+  string error = 2;
+}
+
+// Refund
+message Refund {
+  string id = 1;
+  string payment_id = 2;
+  string amount = 3;
+  string currency = 4;
+  string status = 5;
+  string reason = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+// GetPaymentRequest
+message GetPaymentRequest {
+  string payment_id = 1;
+}
+
+// GetPaymentResponse
+message GetPaymentResponse {
+  Payment payment = 1;
+}
+
+// ListPaymentsRequest
+message ListPaymentsRequest {
+  string order_id = 1;
+  string customer_id = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+// ListPaymentsResponse
+message ListPaymentsResponse {
+  repeated Payment payments = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}
+
+// ProcessWebhookRequest
+message ProcessWebhookRequest {
+  string provider = 1;
+  bytes payload = 2;
+  string signature = 3;
+}
+
+// ProcessWebhookResponse
+message ProcessWebhookResponse {
+  bool success = 1;
+  string event_type = 2;
+  string error = 3;
+}
+

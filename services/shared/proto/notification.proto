@@ -1,0 +1,213 @@
+// Protocol Buffer definitions for Notification Service
+//
+// Chapter 21: Service Decomposition
+// ==================================
+// gRPC service definitions
+
+syntax = "proto3";
+
+package notification;
+
+option go_package = "github.com/yourusername/go-ecommerce/services/shared/pb";
+
+import "google/protobuf/timestamp.proto";
+
+// NotificationService provides notification-related operations
+service NotificationService {
+  // SendEmail sends an email notification
+  rpc SendEmail(SendEmailRequest) returns (SendEmailResponse);
+  
+  // SendSMS sends an SMS notification
+  rpc SendSMS(SendSMSRequest) returns (SendSMSResponse);
+  
+  // SendPush sends a push notification
+  rpc SendPush(SendPushRequest) returns (SendPushResponse);
+  
+  // SendBulkEmail sends bulk email notifications
+  rpc SendBulkEmail(SendBulkEmailRequest) returns (SendBulkEmailResponse);
+  
+  // GetNotification retrieves notification status
+  rpc GetNotification(GetNotificationRequest) returns (GetNotificationResponse);
+  
+  // ListNotifications lists user notifications
+  rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
+  
+  // MarkAsRead marks a notification as read
+  rpc MarkAsRead(MarkAsReadRequest) returns (MarkAsReadResponse);
+  
+  // SubscribeToTopic subscribes user to a notification topic
+  rpc SubscribeToTopic(SubscribeToTopicRequest) returns (SubscribeToTopicResponse);
+  
+  // UnsubscribeFromTopic unsubscribes user from a notification topic
+  rpc UnsubscribeFromTopic(UnsubscribeFromTopicRequest) returns (UnsubscribeFromTopicResponse);
+}
+
+// Notification
+message Notification {
+  string id = 1;
+  string user_id = 2;
+  string type = 3; // email, sms, push
+  string channel = 4;
+  string template_id = 5;
+  string subject = 6;
+  string body = 7;
+  map<string, string> data = 8;
+  string status = 9; // pending, sent, delivered, failed
+  string error = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp sent_at = 12;
+  google.protobuf.Timestamp delivered_at = 13;
+  google.protobuf.Timestamp read_at = 14;
+}
+
+// SendEmailRequest
+message SendEmailRequest {
+  string to = 1;
+  string from = 2;
+  string subject = 3;
+  string template_id = 4;
+  map<string, string> template_data = 5;
+  string html_body = 6;
+  string text_body = 7;
+  repeated Attachment attachments = 8;
+  string user_id = 9;
+  map<string, string> metadata = 10;
+}
+
+// Attachment
+message Attachment {
+  string filename = 1;
+  string content_type = 2;
+  bytes content = 3;
+}
+
+// SendEmailResponse
+message SendEmailResponse {
+  string notification_id = 1;
+  string message_id = 2;
+  bool success = 3;
+  string error = 4;
+}
+
+// SendSMSRequest
+message SendSMSRequest {
+  string to = 1;
+  string from = 2;
+  string message = 3;
+  string user_id = 4;
+  map<string, string> metadata = 5;
+}
+
+// SendSMSResponse
+message SendSMSResponse {
+  string notification_id = 1;
+  string message_id = 2;
+  bool success = 3;
+  string error = 4;
+}
+
+// SendPushRequest
+message SendPushRequest {
+  string user_id = 1;
+  string title = 2;
+  string body = 3;
+  string icon = 4;
+  string action_url = 5;
+  map<string, string> data = 6;
+}
+
+// SendPushResponse
+message SendPushResponse {
+  string notification_id = 1;
+  bool success = 2;
+  string error = 3;
+}
+
+// SendBulkEmailRequest
+message SendBulkEmailRequest {
+  repeated string recipients = 1;
+  string subject = 2;
+  string template_id = 3;
+  map<string, string> template_data = 4;
+  string html_body = 5;
+  string text_body = 6;
+}
+
+// SendBulkEmailResponse
+message SendBulkEmailResponse {
+  int32 sent = 1;
+  int32 failed = 2;
+  repeated BulkEmailResult results = 3;
+}
+
+// BulkEmailResult
+message BulkEmailResult {
+  string recipient = 1;
+  bool success = 2;
+  string error = 3;
+}
+
+// GetNotificationRequest
+message GetNotificationRequest {
+  string notification_id = 1;
+}
+
+// GetNotificationResponse
+message GetNotificationResponse {
+  Notification notification = 1;
+}
+
+// ListNotificationsRequest
+message ListNotificationsRequest {
+  string user_id = 1;
+  string type = 2;
+  string status = 3;
+  bool unread_only = 4;
+  int32 page = 5;
+  int32 page_size = 6;
+}
+
+// ListNotificationsResponse
+message ListNotificationsResponse {
+  repeated Notification notifications = 1;
+  int32 total = 2;
+  int32 unread_count = 3;
+  int32 page = 4;
+  int32 page_size = 5;
+}
+
+// MarkAsReadRequest
+message MarkAsReadRequest {
+  repeated string notification_ids = 1;
+  string user_id = 2;
+}
+
+// MarkAsReadResponse
+message MarkAsReadResponse {
+  int32 marked = 1;
+}
+
+// SubscribeToTopicRequest
+message SubscribeToTopicRequest {
+  string user_id = 1;
+  string topic = 2;
+  string channel = 3; // email, sms, push
+}
+
+// SubscribeToTopicResponse
+message SubscribeToTopicResponse {
+  bool success = 1;
+}
+
+// UnsubscribeFromTopicRequest
+message UnsubscribeFromTopicRequest {
+  string user_id = 1;
+  string topic = 2;
+  string channel = 3;
+}
+
+// UnsubscribeFromTopicResponse
+message UnsubscribeFromTopicResponse {
+  bool success = 1;
+}
+
