@@ -1,0 +1,93 @@
+# ==================================
+# Docker Ignore File
+# Chapter 26: Containerization
+# ==================================
+# Excludes files from Docker build context for faster builds
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Build artifacts
+bin/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test files
+*.test
+coverage.out
+coverage.html
+
+# Documentation
+docs/
+*.md
+!README.md
+
+# Development files
+.env.local
+.env.development
+.env.*.local
+*.log
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.docker/
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+Jenkinsfile
+
+# Kubernetes
+deployments/
+*.yaml
+*.yml
+!docker-compose.yml
+
+# Dependencies (will be downloaded during build)
+vendor/
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Air (hot reload)
+.air.toml
+tmp/
+
+# Test fixtures
+tests/fixtures/
+testdata/
+
+# Scripts we don't need in production
+scripts/*.sh
+
+# Makefile (not needed in container)
+Makefile
+
+# Local environment
+.env
+.env.example
+
+# IDE specific
+*.sublime-project
+*.sublime-workspace
+

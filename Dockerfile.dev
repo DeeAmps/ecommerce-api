@@ -1,0 +1,90 @@
+# ==================================
+# Development Dockerfile
+# Chapter 26: Containerization
+# ==================================
+# Optimized for development with hot reload, debugging, and tools
+
+FROM golang:1.21-alpine
+
+# ==================================
+# Install Development Tools
+# ==================================
+RUN apk add --no-cache \
+    git \
+    make \
+    curl \
+    wget \
+    bash \
+    ca-certificates \
+    tzdata \
+    postgresql-client
+
+# Install Air for hot reload
+RUN go install github.com/cosmtrek/air@latest
+
+# Install golang-migrate for database migrations
+RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+
+# Install Delve for debugging
+RUN go install github.com/go-delve/delve/cmd/dlv@latest
+
+# Install golangci-lint for linting
+RUN curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.55.2
+
+# Install swag for Swagger documentation
+RUN go install github.com/swaggo/swag/cmd/swag@latest
+
+# Install mockgen for generating mocks
+RUN go install go.uber.org/mock/mockgen@latest
+
+# ==================================
+# Setup Working Directory
+# ==================================
+WORKDIR /app
+
+# Copy go mod files first for dependency caching
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy source code
+# Note: In development, this is usually mounted as a volume
+COPY . .
+
+# ==================================
+# Environment Variables
+# ==================================
+ENV GO111MODULE=on
+ENV CGO_ENABLED=0
+ENV GOOS=linux
+
+# Development environment settings
+ENV APP_ENV=development
+ENV APP_DEBUG=true
+ENV LOG_LEVEL=debug
+ENV LOG_FORMAT=text
+
+# ==================================
+# Expose Ports
+# ==================================
+# Main application port
+EXPOSE 8080
+# Delve debugger port
+EXPOSE 2345
+# gRPC port (for microservices)
+EXPOSE 50051
+
+# ==================================
+# Health Check
+# ==================================
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/api/v1/health || exit 1
+
+# ==================================
+# Default Command
+# ==================================
+# Uses Air for hot reload
+# Configure via .air.toml
+CMD ["air", "-c", ".air.toml"]
+

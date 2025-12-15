@@ -1,0 +1,93 @@
+# ==================================
+# Prometheus Production Configuration
+# Chapter 26: Containerization
+# ==================================
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    monitor: 'ecommerce-prod'
+
+# Alerting configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+# Rule files
+rule_files: []
+
+# Scrape configurations
+scrape_configs:
+  # Prometheus itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Main API
+  - job_name: 'ecommerce-api'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['api:8080']
+        labels:
+          service: 'api'
+          environment: 'production'
+
+  # Product Service
+  - job_name: 'product-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['product-service:8081']
+        labels:
+          service: 'product'
+          environment: 'production'
+
+  # Order Service
+  - job_name: 'order-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['order-service:8082']
+        labels:
+          service: 'order'
+          environment: 'production'
+
+  # Payment Service
+  - job_name: 'payment-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['payment-service:8083']
+        labels:
+          service: 'payment'
+          environment: 'production'
+
+  # Notification Service
+  - job_name: 'notification-service'
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['notification-service:8084']
+        labels:
+          service: 'notification'
+          environment: 'production'
+
+  # PostgreSQL
+  - job_name: 'postgres'
+    static_configs:
+      - targets: ['postgres-exporter:9187']
+        labels:
+          service: 'postgres'
+
+  # Redis
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['redis-exporter:9121']
+        labels:
+          service: 'redis'
+
+  # Nginx
+  - job_name: 'nginx'
+    static_configs:
+      - targets: ['nginx-exporter:9113']
+        labels:
+          service: 'nginx'
+

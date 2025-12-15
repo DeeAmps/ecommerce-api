@@ -1,0 +1,414 @@
+# ==================================
+# Production Docker Compose
+# Chapter 26: Containerization
+# ==================================
+# Production-ready configuration with security and performance optimizations
+
+version: '3.8'
+
+services:
+  # ==================================
+  # API Gateway / Main Application
+  # ==================================
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        - VERSION=${VERSION:-latest}
+    image: go-ecommerce-api:${VERSION:-latest}
+    container_name: ecommerce-api
+    restart: unless-stopped
+    environment:
+      # Application
+      APP_ENV: production
+      APP_PORT: 8080
+      APP_DEBUG: "false"
+      
+      # Database
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-ecommerce}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-ecommerce}
+      DB_SSL_MODE: require
+      DB_MAX_OPEN_CONNS: 25
+      DB_MAX_IDLE_CONNS: 5
+      
+      # Redis
+      REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      
+      # JWT
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXPIRY: 15m
+      JWT_REFRESH_EXPIRY: 168h
+      
+      # External Services
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+      
+      # Observability
+      JAEGER_ENDPOINT: http://jaeger:14268/api/traces
+      OTEL_SERVICE_NAME: ecommerce-api
+      LOG_LEVEL: info
+      LOG_FORMAT: json
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 512M
+        reservations:
+          cpus: '0.5'
+          memory: 256M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - ecommerce-prod
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  # ==================================
+  # Product Microservice
+  # ==================================
+  product-service:
+    build:
+      context: .
+      dockerfile: services/product/Dockerfile
+    image: go-ecommerce-product:${VERSION:-latest}
+    container_name: ecommerce-product
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      GRPC_PORT: 50051
+      HTTP_PORT: 8081
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-ecommerce}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-ecommerce}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "50051:50051"
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 256M
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # Order Microservice
+  # ==================================
+  order-service:
+    build:
+      context: .
+      dockerfile: services/order/Dockerfile
+    image: go-ecommerce-order:${VERSION:-latest}
+    container_name: ecommerce-order
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      GRPC_PORT: 50052
+      HTTP_PORT: 8082
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-ecommerce}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-ecommerce}
+      PRODUCT_SERVICE_URL: product-service:50051
+      PAYMENT_SERVICE_URL: payment-service:50053
+    ports:
+      - "50052:50052"
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 256M
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # Payment Microservice
+  # ==================================
+  payment-service:
+    build:
+      context: .
+      dockerfile: services/payment/Dockerfile
+    image: go-ecommerce-payment:${VERSION:-latest}
+    container_name: ecommerce-payment
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      GRPC_PORT: 50053
+      HTTP_PORT: 8083
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-ecommerce}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-ecommerce}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
+    ports:
+      - "50053:50053"
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 256M
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # Notification Microservice
+  # ==================================
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    image: go-ecommerce-notification:${VERSION:-latest}
+    container_name: ecommerce-notification
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      GRPC_PORT: 50054
+      HTTP_PORT: 8084
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-ecommerce}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-ecommerce}
+      REDIS_URL: redis://redis:6379
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
+    ports:
+      - "50054:50054"
+      - "8084:8084"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8084/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # PostgreSQL Database
+  # ==================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: ecommerce-postgres-prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-ecommerce}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-ecommerce}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_prod_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-ecommerce} -d ${DB_NAME:-ecommerce}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 1G
+        reservations:
+          cpus: '1'
+          memory: 512M
+    networks:
+      - ecommerce-prod
+    # Don't expose ports in production - internal only
+    # Use a bastion host or VPN for direct DB access
+
+  # ==================================
+  # Redis Cache
+  # ==================================
+  redis:
+    image: redis:7-alpine
+    container_name: ecommerce-redis-prod
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_prod_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 512M
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # Nginx Reverse Proxy / Load Balancer
+  # ==================================
+  nginx:
+    image: nginx:alpine
+    container_name: ecommerce-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+      - nginx_logs:/var/log/nginx
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # Prometheus (Metrics)
+  # ==================================
+  prometheus:
+    image: prom/prometheus:v2.48.1
+    container_name: ecommerce-prometheus-prod
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=15d'
+      - '--web.enable-lifecycle'
+    volumes:
+      - ./docker/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_prod_data:/prometheus
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    networks:
+      - ecommerce-prod
+
+  # ==================================
+  # Jaeger (Distributed Tracing)
+  # ==================================
+  jaeger:
+    image: jaegertracing/all-in-one:1.53
+    container_name: ecommerce-jaeger-prod
+    restart: unless-stopped
+    environment:
+      COLLECTOR_ZIPKIN_HOST_PORT: ":9411"
+      SPAN_STORAGE_TYPE: badger
+      BADGER_EPHEMERAL: "false"
+      BADGER_DIRECTORY_VALUE: /badger/data
+      BADGER_DIRECTORY_KEY: /badger/key
+    volumes:
+      - jaeger_prod_data:/badger
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+    networks:
+      - ecommerce-prod
+
+# ==================================
+# Volumes
+# ==================================
+volumes:
+  postgres_prod_data:
+    driver: local
+  redis_prod_data:
+    driver: local
+  prometheus_prod_data:
+    driver: local
+  jaeger_prod_data:
+    driver: local
+  nginx_logs:
+    driver: local
+
+# ==================================
+# Networks
+# ==================================
+networks:
+  ecommerce-prod:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.28.0.0/16
+

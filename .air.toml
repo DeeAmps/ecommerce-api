@@ -1,0 +1,104 @@
+# ==================================
+# Air Configuration - Hot Reload
+# Chapter 26: Containerization
+# ==================================
+# Configuration for Air live reloading tool
+# https://github.com/cosmtrek/air
+
+root = "."
+testdata_dir = "testdata"
+tmp_dir = "tmp"
+
+[build]
+  # Array of commands to run before each build
+  pre_cmd = []
+  
+  # Binary output path
+  bin = "./tmp/main"
+  
+  # Build command
+  cmd = "go build -o ./tmp/main ./cmd/api"
+  
+  # Custom arguments passed to the binary
+  args_bin = []
+  
+  # Delay before reloading (in milliseconds)
+  delay = 1000
+  
+  # Watch these file extensions
+  include_ext = ["go", "tpl", "tmpl", "html", "yaml", "yml", "toml", "json"]
+  
+  # Exclude these directories
+  exclude_dir = [
+    "assets",
+    "tmp",
+    "vendor",
+    "testdata",
+    "docs",
+    "node_modules",
+    ".git",
+    "deployments",
+    "docker",
+    "scripts"
+  ]
+  
+  # Exclude these files
+  exclude_file = []
+  
+  # Exclude files matching these regex patterns
+  exclude_regex = ["_test.go", ".*_test\\.go"]
+  
+  # Exclude unchanged files
+  exclude_unchanged = false
+  
+  # Follow symlinks
+  follow_symlink = false
+  
+  # Full binary path (alternative to bin)
+  full_bin = ""
+  
+  # Include files matching these patterns
+  include_dir = []
+  include_file = []
+  
+  # Kill delay (in nanoseconds)
+  kill_delay = "0s"
+  
+  # Log file path
+  log = "build-errors.log"
+  
+  # Send interrupt signal before kill (Windows)
+  send_interrupt = false
+  
+  # Stop on error
+  stop_on_error = true
+  
+  # Rerun if error
+  rerun = false
+  rerun_delay = 500
+
+[color]
+  # Colorize output
+  app = ""
+  build = "yellow"
+  main = "magenta"
+  runner = "green"
+  watcher = "cyan"
+
+[log]
+  # Show log time
+  time = false
+  
+  # Only show main logs
+  main_only = false
+
+[misc]
+  # Clean on exit
+  clean_on_exit = false
+
+[screen]
+  # Clear screen on rebuild
+  clear_on_rebuild = true
+  
+  # Keep scroll position
+  keep_scroll = true
