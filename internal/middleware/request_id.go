@@ -15,9 +15,6 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// ContextKey is a custom type for context keys to avoid collisions
-type ContextKey string
-
 const (
 	// RequestIDKey is the context key for the request ID
 	RequestIDKey ContextKey = "requestID"

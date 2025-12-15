@@ -16,9 +16,6 @@ import (
 	"github.com/yourusername/go-ecommerce/internal/utils"
 )
 
-// ContextKey is a custom type for context keys
-type ContextKey string
-
 const (
 	// UserClaimsKey is the context key for user claims
 	UserClaimsKey ContextKey = "userClaims"
