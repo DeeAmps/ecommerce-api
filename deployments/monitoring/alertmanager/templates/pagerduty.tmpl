@@ -1,0 +1,12 @@
+{{ define "pagerduty.default.description" -}}
+{{ range .Alerts.Firing }}{{ .Annotations.summary }}{{ end }}
+{{- end }}
+
+{{ define "pagerduty.default.instances" -}}
+{{ range . }}
+  - {{ .Labels.alertname }} on {{ .Labels.service }}
+    Summary: {{ .Annotations.summary }}
+    Description: {{ .Annotations.description }}
+{{ end }}
+{{- end }}
+

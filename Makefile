@@ -1,6 +1,6 @@
 # ==================================
 # Go E-Commerce Makefile
-# Chapter 28: CI/CD with GitHub Actions
+# Chapter 29: Production Monitoring
 # ==================================
 # Comprehensive commands for development, testing, and deployment
 

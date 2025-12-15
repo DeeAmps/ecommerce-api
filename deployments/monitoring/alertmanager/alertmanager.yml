@@ -1,0 +1,177 @@
+# ==================================
+# Alertmanager Configuration
+# Chapter 29: Production Monitoring
+# ==================================
+
+global:
+  # SMTP configuration for email alerts
+  smtp_smarthost: 'smtp.example.com:587'
+  smtp_from: 'alertmanager@ecommerce.example.com'
+  smtp_auth_username: 'alertmanager@ecommerce.example.com'
+  smtp_auth_password: '${SMTP_PASSWORD}'
+  smtp_require_tls: true
+
+  # Slack configuration
+  slack_api_url: '${SLACK_WEBHOOK_URL}'
+
+  # PagerDuty configuration
+  pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+  # Resolve timeout
+  resolve_timeout: 5m
+
+# Templates for notifications
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+# Inhibition rules - prevent alerts from firing when related alerts are active
+inhibit_rules:
+  # If APIEndpointDown fires, inhibit related service alerts
+  - source_match:
+      alertname: 'APIEndpointDown'
+    target_match_re:
+      alertname: 'APIHighErrorRate|APIHighLatency'
+    equal: ['service']
+
+  # If PostgresDown fires, inhibit related database alerts
+  - source_match:
+      alertname: 'PostgresDown'
+    target_match_re:
+      alertname: 'PostgresHighConnections|PostgresSlowQueries'
+    equal: ['instance']
+
+  # Critical alerts inhibit warning alerts
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'service']
+
+# Routing tree
+route:
+  # Default receiver
+  receiver: 'default-receiver'
+  
+  # Group alerts by these labels
+  group_by: ['alertname', 'service', 'severity']
+  
+  # Wait before sending first notification
+  group_wait: 30s
+  
+  # Wait before sending updates
+  group_interval: 5m
+  
+  # Wait before resending
+  repeat_interval: 4h
+  
+  # Child routes
+  routes:
+    # Critical alerts - PagerDuty + Slack
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      group_wait: 10s
+      repeat_interval: 1h
+      continue: true
+
+    # Payment alerts - dedicated channel
+    - match:
+        team: payment
+      receiver: 'payment-team'
+      group_by: ['alertname', 'service']
+      
+    # Platform/infrastructure alerts
+    - match:
+        team: platform
+      receiver: 'platform-team'
+      group_by: ['alertname', 'service', 'node']
+
+    # Business impact alerts
+    - match:
+        business_impact: high
+      receiver: 'business-alerts'
+      group_wait: 10s
+
+    # Warning alerts - Slack only
+    - match:
+        severity: warning
+      receiver: 'warning-alerts'
+      repeat_interval: 8h
+
+# Receivers
+receivers:
+  # Default receiver
+  - name: 'default-receiver'
+    slack_configs:
+      - channel: '#alerts-general'
+        send_resolved: true
+        title: '{{ template "slack.default.title" . }}'
+        text: '{{ template "slack.default.text" . }}'
+        actions:
+          - type: button
+            text: 'Runbook :book:'
+            url: '{{ (index .Alerts 0).Annotations.runbook_url }}'
+          - type: button
+            text: 'Dashboard :chart_with_upwards_trend:'
+            url: 'https://grafana.example.com/d/ecommerce-api-overview'
+
+  # Critical alerts - PagerDuty + Slack
+  - name: 'critical-alerts'
+    pagerduty_configs:
+      - service_key: '${PAGERDUTY_SERVICE_KEY}'
+        severity: critical
+        description: '{{ template "pagerduty.default.description" . }}'
+        details:
+          firing: '{{ template "pagerduty.default.instances" .Alerts.Firing }}'
+          resolved: '{{ template "pagerduty.default.instances" .Alerts.Resolved }}'
+          num_firing: '{{ .Alerts.Firing | len }}'
+          num_resolved: '{{ .Alerts.Resolved | len }}'
+    slack_configs:
+      - channel: '#alerts-critical'
+        send_resolved: true
+        color: '{{ if eq .Status "firing" }}danger{{ else }}good{{ end }}'
+        title: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
+        text: '{{ template "slack.default.text" . }}'
+
+  # Warning alerts
+  - name: 'warning-alerts'
+    slack_configs:
+      - channel: '#alerts-warning'
+        send_resolved: true
+        color: '{{ if eq .Status "firing" }}warning{{ else }}good{{ end }}'
+        title: '⚠️ Warning: {{ .GroupLabels.alertname }}'
+        text: '{{ template "slack.default.text" . }}'
+
+  # Payment team
+  - name: 'payment-team'
+    slack_configs:
+      - channel: '#team-payment-alerts'
+        send_resolved: true
+        title: '💳 Payment Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ template "slack.default.text" . }}'
+    email_configs:
+      - to: 'payment-team@ecommerce.example.com'
+        send_resolved: true
+
+  # Platform team
+  - name: 'platform-team'
+    slack_configs:
+      - channel: '#team-platform-alerts'
+        send_resolved: true
+        title: '🔧 Platform Alert: {{ .GroupLabels.alertname }}'
+        text: '{{ template "slack.default.text" . }}'
+    email_configs:
+      - to: 'platform-team@ecommerce.example.com'
+        send_resolved: true
+
+  # Business alerts
+  - name: 'business-alerts'
+    slack_configs:
+      - channel: '#alerts-business'
+        send_resolved: true
+        title: '📊 Business Impact: {{ .GroupLabels.alertname }}'
+        text: '{{ template "slack.default.text" . }}'
+    email_configs:
+      - to: 'business-ops@ecommerce.example.com'
+        send_resolved: true
+

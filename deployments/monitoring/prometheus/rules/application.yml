@@ -1,0 +1,183 @@
+# ==================================
+# Application Alert Rules
+# Chapter 29: Production Monitoring
+# ==================================
+
+groups:
+  # API Availability Alerts
+  - name: api_availability
+    interval: 30s
+    rules:
+      - alert: APIHighErrorRate
+        expr: |
+          (
+            sum(rate(http_requests_total{job="api-gateway",status=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{job="api-gateway"}[5m]))
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "High API error rate detected"
+          description: "API error rate is {{ $value | humanizePercentage }} (threshold: 5%)"
+          runbook_url: "https://runbooks.example.com/api-errors"
+
+      - alert: APIHighLatency
+        expr: |
+          histogram_quantile(0.95, 
+            sum(rate(http_request_duration_seconds_bucket{job="api-gateway"}[5m])) by (le)
+          ) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "High API latency detected"
+          description: "95th percentile latency is {{ $value | humanizeDuration }}"
+          runbook_url: "https://runbooks.example.com/api-latency"
+
+      - alert: APIEndpointDown
+        expr: up{job="api-gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          team: platform
+        annotations:
+          summary: "API endpoint is down"
+          description: "API endpoint {{ $labels.instance }} has been down for more than 1 minute"
+          runbook_url: "https://runbooks.example.com/api-down"
+
+      - alert: APIHighRequestRate
+        expr: |
+          sum(rate(http_requests_total{job="api-gateway"}[1m])) > 10000
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Unusually high request rate"
+          description: "Request rate is {{ $value | humanize }} req/s"
+
+  # Service Health Alerts
+  - name: service_health
+    interval: 30s
+    rules:
+      - alert: ServiceDown
+        expr: up{job=~"api-gateway|microservices"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "Service {{ $labels.service }} is down"
+          description: "Service {{ $labels.service }} on {{ $labels.pod }} has been down for more than 2 minutes"
+
+      - alert: ServiceHighMemory
+        expr: |
+          (
+            container_memory_usage_bytes{container!="", container!="POD"}
+            /
+            container_spec_memory_limit_bytes{container!="", container!="POD"}
+          ) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Container {{ $labels.container }} high memory usage"
+          description: "Memory usage is {{ $value | humanizePercentage }}"
+
+      - alert: ServiceHighCPU
+        expr: |
+          (
+            rate(container_cpu_usage_seconds_total{container!="", container!="POD"}[5m])
+            /
+            container_spec_cpu_quota{container!="", container!="POD"} * 100000
+          ) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+          team: platform
+        annotations:
+          summary: "Container {{ $labels.container }} high CPU usage"
+          description: "CPU usage is {{ $value | humanizePercentage }}"
+
+      - alert: TooManyRestarts
+        expr: |
+          increase(kube_pod_container_status_restarts_total{namespace="ecommerce"}[1h]) > 5
+        for: 0m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "Pod {{ $labels.pod }} restarting frequently"
+          description: "Pod has restarted {{ $value }} times in the last hour"
+
+  # Business Metrics Alerts
+  - name: business_metrics
+    interval: 1m
+    rules:
+      - alert: OrderProcessingFailure
+        expr: |
+          (
+            sum(rate(orders_failed_total[5m]))
+            /
+            sum(rate(orders_total[5m]))
+          ) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+          business_impact: high
+        annotations:
+          summary: "High order failure rate"
+          description: "Order failure rate is {{ $value | humanizePercentage }}"
+          runbook_url: "https://runbooks.example.com/order-failures"
+
+      - alert: PaymentProcessingFailure
+        expr: |
+          (
+            sum(rate(payments_failed_total[5m]))
+            /
+            sum(rate(payments_total[5m]))
+          ) > 0.02
+        for: 3m
+        labels:
+          severity: critical
+          team: payment
+          business_impact: high
+        annotations:
+          summary: "High payment failure rate"
+          description: "Payment failure rate is {{ $value | humanizePercentage }}"
+          runbook_url: "https://runbooks.example.com/payment-failures"
+
+      - alert: LowOrderVolume
+        expr: |
+          sum(rate(orders_total[1h])) < 10
+        for: 30m
+        labels:
+          severity: warning
+          team: backend
+          business_impact: medium
+        annotations:
+          summary: "Unusually low order volume"
+          description: "Order rate is {{ $value | humanize }} orders/hour"
+
+      - alert: CartAbandonmentHigh
+        expr: |
+          (
+            sum(rate(cart_abandoned_total[1h]))
+            /
+            sum(rate(cart_created_total[1h]))
+          ) > 0.7
+        for: 1h
+        labels:
+          severity: warning
+          team: product
+          business_impact: medium
+        annotations:
+          summary: "High cart abandonment rate"
+          description: "Cart abandonment rate is {{ $value | humanizePercentage }}"
+
