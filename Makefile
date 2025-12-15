@@ -1,6 +1,6 @@
 # ==================================
 # Go E-Commerce Makefile
-# Chapter 29: Production Monitoring
+# Chapter 30: Production Best Practices
 # ==================================
 # Comprehensive commands for development, testing, and deployment
 
