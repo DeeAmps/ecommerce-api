@@ -1,0 +1,88 @@
+# ==================================
+# Development Kustomization
+# Chapter 27: Kubernetes Deployment
+# ==================================
+# Development-specific overrides
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ecommerce-dev
+
+# Reference base configuration
+resources:
+  - ../../base
+
+# Name prefix for development
+namePrefix: dev-
+
+# Labels for development
+commonLabels:
+  environment: development
+
+# Development-specific patches
+patches:
+  # Reduce replicas for development
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: api
+  
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: product-service
+  
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: order-service
+  
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: payment-service
+  
+  - patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+    target:
+      kind: Deployment
+      name: notification-service
+
+# Development ConfigMap overrides
+configMapGenerator:
+  - name: app-config
+    behavior: merge
+    literals:
+      - APP_ENV=development
+      - APP_DEBUG=true
+      - LOG_LEVEL=debug
+      - LOG_FORMAT=text
+
+# Development image tags
+images:
+  - name: go-ecommerce-api
+    newTag: dev
+  - name: go-ecommerce-product
+    newTag: dev
+  - name: go-ecommerce-order
+    newTag: dev
+  - name: go-ecommerce-payment
+    newTag: dev
+  - name: go-ecommerce-notification
+    newTag: dev
+

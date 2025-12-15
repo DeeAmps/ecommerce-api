@@ -1,0 +1,50 @@
+# ==================================
+# Kustomization Base
+# Chapter 27: Kubernetes Deployment
+# ==================================
+# Base kustomization for all environments
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ecommerce
+
+# Labels applied to all resources
+commonLabels:
+  app.kubernetes.io/managed-by: kustomize
+  app.kubernetes.io/part-of: ecommerce
+
+# Resources to include
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - secrets.yaml
+  - postgres-statefulset.yaml
+  - redis-statefulset.yaml
+  - api-deployment.yaml
+  - product-deployment.yaml
+  - order-deployment.yaml
+  - payment-deployment.yaml
+  - notification-deployment.yaml
+  - ingress.yaml
+  - hpa.yaml
+
+# Config generators
+configMapGenerator: []
+
+# Secret generators
+secretGenerator: []
+
+# Images to use
+images:
+  - name: go-ecommerce-api
+    newTag: latest
+  - name: go-ecommerce-product
+    newTag: latest
+  - name: go-ecommerce-order
+    newTag: latest
+  - name: go-ecommerce-payment
+    newTag: latest
+  - name: go-ecommerce-notification
+    newTag: latest
+

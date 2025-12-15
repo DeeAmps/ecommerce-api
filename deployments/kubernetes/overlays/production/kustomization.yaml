@@ -1,0 +1,114 @@
+# ==================================
+# Production Kustomization
+# Chapter 27: Kubernetes Deployment
+# ==================================
+# Production-specific overrides
+
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ecommerce
+
+# Reference base configuration
+resources:
+  - ../../base
+
+# Labels for production
+commonLabels:
+  environment: production
+
+# Production-specific patches
+patches:
+  # Increase resources for production
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: "250m"
+            memory: "256Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+    target:
+      kind: Deployment
+      name: api
+  
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+    target:
+      kind: Deployment
+      name: product-service
+  
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+    target:
+      kind: Deployment
+      name: order-service
+  
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
+    target:
+      kind: Deployment
+      name: payment-service
+
+# Production ConfigMap overrides
+configMapGenerator:
+  - name: app-config
+    behavior: merge
+    literals:
+      - APP_ENV=production
+      - APP_DEBUG=false
+      - LOG_LEVEL=info
+      - LOG_FORMAT=json
+
+# Production image tags (use semantic versioning)
+images:
+  - name: go-ecommerce-api
+    newTag: v1.0.0
+  - name: go-ecommerce-product
+    newTag: v1.0.0
+  - name: go-ecommerce-order
+    newTag: v1.0.0
+  - name: go-ecommerce-payment
+    newTag: v1.0.0
+  - name: go-ecommerce-notification
+    newTag: v1.0.0
+
+# Resource count verification
+replicas:
+  - name: api
+    count: 3
+  - name: product-service
+    count: 2
+  - name: order-service
+    count: 2
+  - name: payment-service
+    count: 2
+  - name: notification-service
+    count: 2
+

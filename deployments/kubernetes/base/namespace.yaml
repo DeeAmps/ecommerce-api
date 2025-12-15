@@ -1,0 +1,17 @@
+# ==================================
+# Kubernetes Namespace
+# Chapter 27: Kubernetes Deployment
+# ==================================
+# Namespace isolates our e-commerce resources
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ecommerce
+  labels:
+    app.kubernetes.io/name: ecommerce
+    app.kubernetes.io/part-of: go-ecommerce
+    environment: production
+  annotations:
+    description: "Go E-Commerce Platform"
+
