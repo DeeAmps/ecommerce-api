@@ -35,10 +35,11 @@ type Config struct {
 
 // AppConfig holds application-level configuration
 type AppConfig struct {
-	Name  string
-	Env   string
-	Port  int
-	Debug bool
+	Name    string
+	Env     string
+	Port    int
+	Debug   bool
+	Version string
 }
 
 // DatabaseConfig holds PostgreSQL connection settings
@@ -164,10 +165,11 @@ func Load() (*Config, error) {
 	// ====================
 	cfg := &Config{
 		App: AppConfig{
-			Name:  viper.GetString("APP_NAME"),
-			Env:   viper.GetString("APP_ENV"),
-			Port:  viper.GetInt("APP_PORT"),
-			Debug: viper.GetBool("APP_DEBUG"),
+			Name:    viper.GetString("APP_NAME"),
+			Env:     viper.GetString("APP_ENV"),
+			Port:    viper.GetInt("APP_PORT"),
+			Debug:   viper.GetBool("APP_DEBUG"),
+			Version: viper.GetString("APP_VERSION"),
 		},
 		Database: DatabaseConfig{
 			Host:            viper.GetString("DB_HOST"),
@@ -241,6 +243,7 @@ func setDefaults() {
 	viper.SetDefault("APP_ENV", "development")
 	viper.SetDefault("APP_PORT", 8080)
 	viper.SetDefault("APP_DEBUG", true)
+	viper.SetDefault("APP_VERSION", "1.0.0")
 
 	// Database defaults
 	viper.SetDefault("DB_HOST", "localhost")

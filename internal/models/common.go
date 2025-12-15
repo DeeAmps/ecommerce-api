@@ -113,15 +113,16 @@ func NewErrorResponse(code, message string, details map[string]interface{}) *API
 
 // Common error codes
 const (
-	ErrCodeValidation     = "VALIDATION_ERROR"
-	ErrCodeNotFound       = "NOT_FOUND"
-	ErrCodeUnauthorized   = "UNAUTHORIZED"
-	ErrCodeForbidden      = "FORBIDDEN"
-	ErrCodeConflict       = "CONFLICT"
-	ErrCodeInternal       = "INTERNAL_ERROR"
-	ErrCodeBadRequest     = "BAD_REQUEST"
-	ErrCodeRateLimit      = "RATE_LIMIT_EXCEEDED"
-	ErrCodePaymentFailed  = "PAYMENT_FAILED"
+	ErrCodeValidation        = "VALIDATION_ERROR"
+	ErrCodeNotFound          = "NOT_FOUND"
+	ErrCodeUnauthorized      = "UNAUTHORIZED"
+	ErrCodeForbidden         = "FORBIDDEN"
+	ErrCodeConflict          = "CONFLICT"
+	ErrCodeInternal          = "INTERNAL_ERROR"
+	ErrCodeBadRequest        = "BAD_REQUEST"
+	ErrCodeRateLimit         = "RATE_LIMIT_EXCEEDED"
+	ErrCodePaymentFailed     = "PAYMENT_FAILED"
 	ErrCodeInsufficientStock = "INSUFFICIENT_STOCK"
+	ErrCodeAlreadyExists     = "ALREADY_EXISTS"
 )
 
