@@ -4,7 +4,7 @@
 # ==================================
 # Optimized for development with hot reload, debugging, and tools
 
-FROM golang:1.21-alpine
+FROM golang:1.25-alpine
 
 # ==================================
 # Install Development Tools

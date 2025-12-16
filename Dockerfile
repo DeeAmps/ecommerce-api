@@ -7,7 +7,7 @@
 # ============================================
 # Stage 1: Build
 # ============================================
-FROM golang:1.21-alpine AS builder
+FROM golang:1.25-alpine AS builder
 
 # Install required packages
 RUN apk add --no-cache git ca-certificates tzdata
@@ -72,7 +72,7 @@ ENTRYPOINT ["/app/api"]
 # ============================================
 # Stage 3: Development (optional)
 # ============================================
-FROM golang:1.21-alpine AS development
+FROM golang:1.25-alpine AS development
 
 # Install development tools
 RUN apk add --no-cache git make curl
